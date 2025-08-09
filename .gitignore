@@ -1,0 +1,1 @@
+# Python\n__pycache__/\n*.py[cod]\n*.pyo\n*.pyd\n*.so\n*.egg-info/\n.env\n.env.*\n\n# Virtual env\nvenv/\n.env/\n.venv/\n\n# Flask/Instance data\ninstance/\nuploads/\n\n# IDE\n.vscode/\n.idea/\n\n# OS files\n.DS_Store\nThumbs.db\n\n# Logs\n*.log\n\n# Cache\n.cache/\n\n# SQLite\n*.sqlite\n*.sqlite3\n

@@ -1,0 +1,2286 @@
+openapi: 3.0.0
+info:
+  title: NestCraft Email Marketing Platform API
+  description: |
+    RESTful API for the NestCraft Email Marketing Platform.
+    
+    This API provides endpoints for managing:
+    - User authentication and profiles
+    - SMTP account management
+    - Recipient lists and individual recipients
+    - Email campaigns and templates
+    - Single email sending
+    - File uploads for recipient import
+    
+    ## Authentication
+    Most endpoints require authentication. Use the `/api/auth/login` endpoint to obtain a JWT token.
+    Include the token in the Authorization header as: `Bearer <token>`
+    
+    ## Rate Limiting
+    API requests are limited to 60 requests per minute per user.
+    
+    ## File Uploads
+    File uploads support CSV, Excel (.xlsx), and text files for recipient import.
+  version: 1.0.0
+  contact:
+    name: NestCraft Support
+    email: support@nestcraft.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://127.0.0.1:5000
+    description: Development server
+  - url: https://api.nestcraft.com
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User authentication and session management
+  - name: Users
+    description: User profile and account management
+  - name: SMTP
+    description: SMTP account configuration and management
+  - name: Recipients
+    description: Recipient list and individual recipient management
+  - name: Campaigns
+    description: Email campaign creation and management
+  - name: Single Emails
+    description: Individual email sending and management
+  - name: Templates
+    description: Email template management
+  - name: Uploads
+    description: File upload processing
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: User login
+      description: Authenticate user and return JWT token
+      security: []  # No authentication required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  description: Email address
+                password:
+                  type: string
+                  description: User password
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      access_token:
+                        type: string
+                        description: JWT authentication token
+                      refresh_token:
+                        type: string
+                        description: JWT refresh token
+                      expires_in:
+                        type: integer
+                        description: Token expiration time in seconds
+                      token_type:
+                        type: string
+                        description: Token type (Bearer)
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: User registration
+      description: Register a new user account
+      security: []  # No authentication required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - email
+                - password
+                - first_name
+                - last_name
+              properties:
+                username:
+                  type: string
+                  description: Unique username
+                email:
+                  type: string
+                  format: email
+                  description: Email address
+                password:
+                  type: string
+                  minLength: 8
+                  description: Password (minimum 8 characters)
+                first_name:
+                  type: string
+                  description: First name
+                last_name:
+                  type: string
+                  description: Last name
+                company:
+                  type: string
+                  description: Company name (optional)
+                phone:
+                  type: string
+                  description: Phone number (optional)
+      responses:
+        '201':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  token:
+                    type: string
+                    description: JWT authentication token
+                  user:
+                    $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid input or user already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: User logout
+      description: End user session
+      responses:
+        '200':
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+
+  /api/auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Get current user
+      description: Get current authenticated user information
+      responses:
+        '200':
+          description: User information retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/test:
+    get:
+      tags:
+        - Authentication
+      summary: Test endpoint
+      description: Test if the backend is working
+      security: []  # No authentication required
+      responses:
+        '200':
+          description: Backend is working
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  routes_registered:
+                    type: boolean
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /api/smtp/accounts:
+    get:
+      tags:
+        - SMTP
+      summary: Get SMTP accounts
+      description: Retrieve all SMTP accounts for the authenticated user
+      parameters:
+        - name: page
+          in: query
+          description: Page number for pagination
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: search
+          in: query
+          description: Search term for filtering accounts
+          required: false
+          schema:
+            type: string
+        - name: provider
+          in: query
+          description: Filter by SMTP provider
+          required: false
+          schema:
+            type: string
+        - name: active_only
+          in: query
+          description: Show only active accounts
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: List of SMTP accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SMTPAccount'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+    post:
+      tags:
+        - SMTP
+      summary: Create SMTP account
+      description: Create a new SMTP account for the authenticated user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - email
+                - password
+                - smtp_server
+                - smtp_port
+              properties:
+                name:
+                  type: string
+                  description: Display name for the SMTP account
+                  example: "My Gmail Account"
+                email:
+                  type: string
+                  format: email
+                  description: Email address for the SMTP account
+                  example: "user@gmail.com"
+                password:
+                  type: string
+                  description: Password for the SMTP account
+                  example: "your-app-password"
+                smtp_server:
+                  type: string
+                  description: SMTP server hostname
+                  example: "smtp.gmail.com"
+                smtp_port:
+                  type: integer
+                  description: SMTP server port
+                  example: 587
+                username:
+                  type: string
+                  description: Username for SMTP authentication (defaults to email)
+                  example: "user@gmail.com"
+                use_tls:
+                  type: boolean
+                  description: Use TLS encryption
+                  default: true
+                use_ssl:
+                  type: boolean
+                  description: Use SSL encryption
+                  default: false
+                provider:
+                  type: string
+                  description: SMTP provider name
+                  example: "gmail"
+                daily_limit:
+                  type: integer
+                  description: Daily email sending limit
+                  default: 500
+                hourly_limit:
+                  type: integer
+                  description: Hourly email sending limit
+                  default: 50
+                is_default:
+                  type: boolean
+                  description: Set as default SMTP account
+                  default: false
+      responses:
+        '201':
+          description: SMTP account created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/SMTPAccount'
+        '400':
+          description: Bad request - validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict - account already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/smtp/accounts/{account_id}:
+    get:
+      tags:
+        - SMTP
+      summary: Get SMTP account
+      description: Get details of a specific SMTP account
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: SMTP account ID
+      responses:
+        '200':
+          description: SMTP account details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      account:
+                        $ref: '#/components/schemas/SMTPAccount'
+        '404':
+          description: SMTP account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+        - SMTP
+      summary: Update SMTP account
+      description: Update an existing SMTP account
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: SMTP account ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Display name for the SMTP account
+                email:
+                  type: string
+                  format: email
+                  description: Email address for the SMTP account
+                password:
+                  type: string
+                  description: Password for the SMTP account
+                smtp_server:
+                  type: string
+                  description: SMTP server hostname
+                smtp_port:
+                  type: integer
+                  description: SMTP server port
+                username:
+                  type: string
+                  description: Username for SMTP authentication
+                use_tls:
+                  type: boolean
+                  description: Use TLS encryption
+                use_ssl:
+                  type: boolean
+                  description: Use SSL encryption
+                provider:
+                  type: string
+                  description: SMTP provider name
+                daily_limit:
+                  type: integer
+                  description: Daily email sending limit
+                hourly_limit:
+                  type: integer
+                  description: Hourly email sending limit
+                is_default:
+                  type: boolean
+                  description: Set as default SMTP account
+      responses:
+        '200':
+          description: SMTP account updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      account:
+                        $ref: '#/components/schemas/SMTPAccount'
+        '404':
+          description: SMTP account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+        - SMTP
+      summary: Delete SMTP account
+      description: Delete an SMTP account
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: SMTP account ID
+      responses:
+        '200':
+          description: SMTP account deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '404':
+          description: SMTP account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Cannot delete account - in use by campaigns
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/smtp/accounts/{account_id}/test:
+    post:
+      tags:
+        - SMTP
+      summary: Test SMTP connection
+      description: Test the SMTP connection for a specific account
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: SMTP account ID
+      responses:
+        '200':
+          description: SMTP connection test successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      account_id:
+                        type: integer
+                      test_result:
+                        type: string
+                        enum: [success, failed]
+                      message:
+                        type: string
+                      working_config:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          port:
+                            type: integer
+                          use_ssl:
+                            type: boolean
+                          use_tls:
+                            type: boolean
+        '400':
+          description: SMTP connection test failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      account_id:
+                        type: integer
+                      test_result:
+                        type: string
+                        enum: [failed]
+                      message:
+                        type: string
+                      tried_methods:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            port:
+                              type: integer
+                            use_ssl:
+                              type: boolean
+                            use_tls:
+                              type: boolean
+        '404':
+          description: SMTP account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/smtp/providers:
+    get:
+      tags:
+        - SMTP
+      summary: Get SMTP providers
+      description: Get list of supported SMTP providers and their configuration
+      security: []  # No authentication required
+      responses:
+        '200':
+          description: List of SMTP providers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      gmail:
+                        $ref: '#/components/schemas/SMTPProvider'
+                      outlook:
+                        $ref: '#/components/schemas/SMTPProvider'
+                      yahoo:
+                        $ref: '#/components/schemas/SMTPProvider'
+                      hostinger:
+                        $ref: '#/components/schemas/SMTPProvider'
+                      custom:
+                        $ref: '#/components/schemas/SMTPProvider'
+
+  /api/single-emails:
+    get:
+      tags:
+        - Single Emails
+      summary: Get single emails
+      description: Retrieve all single emails for the authenticated user
+      parameters:
+        - name: page
+          in: query
+          description: Page number for pagination
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          description: Filter by email status
+          required: false
+          schema:
+            type: string
+            enum: [draft, sent, failed, pending]
+        - name: search
+          in: query
+          description: Search term for filtering emails
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of single emails
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      emails:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/SingleEmail'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  stats:
+                    $ref: '#/components/schemas/EmailStats'
+
+    post:
+      tags:
+        - Single Emails
+      summary: Create single email
+      description: Create a new single email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - recipient_email
+                - subject
+                - body
+                - smtp_account_id
+              properties:
+                recipient_email:
+                  type: string
+                  format: email
+                  description: Recipient email address
+                recipient_name:
+                  type: string
+                  description: Recipient name (optional)
+                subject:
+                  type: string
+                  description: Email subject
+                body:
+                  type: string
+                  description: Email body content
+                from_name:
+                  type: string
+                  description: Sender name (optional)
+                from_email:
+                  type: string
+                  description: Sender email (optional)
+                reply_to:
+                  type: string
+                  description: Reply-to email (optional)
+                smtp_account_id:
+                  type: integer
+                  description: SMTP account ID to use for sending
+                priority:
+                  type: string
+                  enum: [low, normal, high]
+                  default: normal
+                  description: Email priority
+      responses:
+        '201':
+          description: Email created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SingleEmail'
+                  message:
+                    type: string
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/single-emails/{email_id}:
+    get:
+      tags:
+        - Single Emails
+      summary: Get single email
+      description: Retrieve a specific single email
+      parameters:
+        - name: email_id
+          in: path
+          required: true
+          description: Email ID
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Email details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/SingleEmail'
+        '404':
+          description: Email not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/single-emails/{email_id}/send:
+    post:
+      tags:
+        - Single Emails
+      summary: Send single email
+      description: Send a single email immediately
+      parameters:
+        - name: email_id
+          in: path
+          required: true
+          description: Email ID
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Email sent successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/SingleEmail'
+        '404':
+          description: Email not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: SMTP error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists:
+    get:
+      tags:
+        - Recipients
+      summary: Get recipient lists
+      description: Retrieve all recipient lists for the authenticated user
+      parameters:
+        - name: page
+          in: query
+          description: Page number for pagination
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: search
+          in: query
+          description: Search term for filtering lists
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of recipient lists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecipientList'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+    post:
+      tags:
+        - Recipients
+      summary: Create recipient list
+      description: Create a new recipient list
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  description: Name of the recipient list
+                  example: "Newsletter Subscribers"
+                description:
+                  type: string
+                  description: Description of the recipient list
+                  example: "List of newsletter subscribers"
+      responses:
+        '201':
+          description: Recipient list created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/RecipientList'
+                  message:
+                    type: string
+        '400':
+          description: Bad request - validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists/{list_id}:
+    get:
+      tags:
+        - Recipients
+      summary: Get recipient list
+      description: Get details of a specific recipient list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      responses:
+        '200':
+          description: Recipient list details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/RecipientList'
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+        - Recipients
+      summary: Update recipient list
+      description: Update an existing recipient list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Name of the recipient list
+                description:
+                  type: string
+                  description: Description of the recipient list
+      responses:
+        '200':
+          description: Recipient list updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/RecipientList'
+                  message:
+                    type: string
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+        - Recipients
+      summary: Delete recipient list
+      description: Delete a recipient list and all its recipients
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      responses:
+        '200':
+          description: Recipient list deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists/{list_id}/recipients:
+    get:
+      tags:
+        - Recipients
+      summary: Get recipients
+      description: Get all recipients in a specific list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+        - name: page
+          in: query
+          description: Page number for pagination
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          description: Filter by recipient status
+          required: false
+          schema:
+            type: string
+            enum: [active, inactive, unsubscribed]
+      responses:
+        '200':
+          description: List of recipients
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Recipient'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      tags:
+        - Recipients
+      summary: Add recipient
+      description: Add a new recipient to a list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                  description: Recipient email address
+                  example: "user@example.com"
+                first_name:
+                  type: string
+                  description: First name
+                  example: "John"
+                last_name:
+                  type: string
+                  description: Last name
+                  example: "Doe"
+                company:
+                  type: string
+                  description: Company name
+                  example: "Acme Corp"
+                phone:
+                  type: string
+                  description: Phone number
+                  example: "+1234567890"
+                status:
+                  type: string
+                  enum: [active, inactive, unsubscribed]
+                  default: active
+                  description: Recipient status
+                custom_fields:
+                  type: object
+                  description: Custom fields for the recipient
+                  example: {"department": "Marketing", "location": "NYC"}
+      responses:
+        '201':
+          description: Recipient added successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Recipient'
+                  message:
+                    type: string
+        '400':
+          description: Bad request - validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists/{list_id}/upload:
+    post:
+      tags:
+        - Recipients
+      summary: Upload recipients file
+      description: Upload CSV/Excel file to add multiple recipients to a list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV or Excel file with recipient data
+      responses:
+        '200':
+          description: File uploaded and processed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      rows_processed:
+                        type: integer
+                        description: Number of rows successfully processed
+                      rows_failed:
+                        type: integer
+                        description: Number of rows that failed to process
+                      errors:
+                        type: array
+                        items:
+                          type: string
+                        description: List of error messages
+                  message:
+                    type: string
+        '400':
+          description: Bad request - invalid file or format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists/{list_id}/export:
+    get:
+      tags:
+        - Recipients
+      summary: Export recipients
+      description: Export all recipients from a list as CSV
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      responses:
+        '200':
+          description: CSV file with recipient data
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      content:
+                        type: string
+                        description: CSV content as string
+                      filename:
+                        type: string
+                        description: Suggested filename for download
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/lists/{list_id}/stats:
+    get:
+      tags:
+        - Recipients
+      summary: Get list statistics
+      description: Get detailed statistics for a recipient list
+      parameters:
+        - name: list_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient list ID
+      responses:
+        '200':
+          description: List statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total_recipients:
+                        type: integer
+                        description: Total number of recipients
+                      active_recipients:
+                        type: integer
+                        description: Number of active recipients
+                      inactive_recipients:
+                        type: integer
+                        description: Number of inactive recipients
+                      unsubscribed_recipients:
+                        type: integer
+                        description: Number of unsubscribed recipients
+                      csv_upload_info:
+                        type: object
+                        properties:
+                          filename:
+                            type: string
+                            description: Name of uploaded file
+                          upload_date:
+                            type: string
+                            format: date-time
+                            description: Upload date
+                          rows_processed:
+                            type: integer
+                            description: Number of rows processed
+                          rows_failed:
+                            type: integer
+                            description: Number of rows that failed
+                      has_custom_fields:
+                        type: boolean
+                        description: Whether list has custom fields
+        '404':
+          description: Recipient list not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/recipients/recipients/{recipient_id}:
+    put:
+      tags:
+        - Recipients
+      summary: Update recipient
+      description: Update an existing recipient
+      parameters:
+        - name: recipient_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  description: Recipient email address
+                first_name:
+                  type: string
+                  description: First name
+                last_name:
+                  type: string
+                  description: Last name
+                company:
+                  type: string
+                  description: Company name
+                phone:
+                  type: string
+                  description: Phone number
+                status:
+                  type: string
+                  enum: [active, inactive, unsubscribed]
+                  description: Recipient status
+                custom_fields:
+                  type: object
+                  description: Custom fields for the recipient
+      responses:
+        '200':
+          description: Recipient updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Recipient'
+                  message:
+                    type: string
+        '404':
+          description: Recipient not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+        - Recipients
+      summary: Delete recipient
+      description: Delete a recipient from a list
+      parameters:
+        - name: recipient_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Recipient ID
+      responses:
+        '200':
+          description: Recipient deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '404':
+          description: Recipient not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns:
+    get:
+      tags:
+        - Campaigns
+      summary: Get campaigns
+      description: Retrieve all campaigns for the authenticated user with filtering and pagination
+      parameters:
+        - name: page
+          in: query
+          description: Page number for pagination
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: per_page
+          in: query
+          description: Number of items per page
+          required: false
+          schema:
+            type: integer
+            default: 10
+        - name: status
+          in: query
+          description: Filter by campaign status
+          required: false
+          schema:
+            type: string
+            enum: [draft, scheduled, sending, sent, paused, failed]
+        - name: search
+          in: query
+          description: Search term for filtering campaigns
+          required: false
+          schema:
+            type: string
+        - name: sort_by
+          in: query
+          description: Sort field
+          required: false
+          schema:
+            type: string
+            enum: [created_at, updated_at, name, status, emails_sent, open_rate]
+        - name: sort_order
+          in: query
+          description: Sort order
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: List of campaigns
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Campaign'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  summary:
+                    type: object
+                    properties:
+                      total_campaigns:
+                        type: integer
+                      active_campaigns:
+                        type: integer
+                      filtered_count:
+                        type: integer
+    post:
+      tags:
+        - Campaigns
+      summary: Create campaign
+      description: Create a new email campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - subject
+                - body
+                - recipient_list_id
+                - smtp_account_id
+                - from_email
+              properties:
+                name:
+                  type: string
+                  description: Campaign name
+                  example: "Newsletter Campaign"
+                subject:
+                  type: string
+                  description: Email subject
+                  example: "Monthly Newsletter"
+                body:
+                  type: string
+                  description: Email body content
+                  example: "Hello {{first_name}}, welcome to our newsletter!"
+                recipient_list_id:
+                  type: integer
+                  description: Recipient list ID
+                  example: 1
+                smtp_account_id:
+                  type: integer
+                  description: SMTP account ID
+                  example: 3
+                from_email:
+                  type: string
+                  format: email
+                  description: Sender email address
+                  example: "sender@example.com"
+                from_name:
+                  type: string
+                  description: Sender name
+                  example: "John Doe"
+                reply_to:
+                  type: string
+                  format: email
+                  description: Reply-to email address
+                status:
+                  type: string
+                  enum: [draft, scheduled, sending, sent, paused, failed]
+                  default: draft
+                  description: Campaign status
+                scheduled_at:
+                  type: string
+                  format: date-time
+                  description: Scheduled send time
+      responses:
+        '201':
+          description: Campaign created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '400':
+          description: Bad request - validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaign_id}:
+    get:
+      tags:
+        - Campaigns
+      summary: Get campaign
+      description: Get details of a specific campaign
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '200':
+          description: Campaign details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      tags:
+        - Campaigns
+      summary: Update campaign
+      description: Update an existing campaign (only if status is draft)
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Campaign name
+                subject:
+                  type: string
+                  description: Email subject
+                body:
+                  type: string
+                  description: Email body content
+                from_email:
+                  type: string
+                  format: email
+                  description: Sender email address
+                from_name:
+                  type: string
+                  description: Sender name
+                reply_to:
+                  type: string
+                  format: email
+                  description: Reply-to email address
+                scheduled_at:
+                  type: string
+                  format: date-time
+                  description: Scheduled send time
+      responses:
+        '200':
+          description: Campaign updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '400':
+          description: Cannot edit campaign - already sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags:
+        - Campaigns
+      summary: Delete campaign
+      description: Delete a campaign
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '200':
+          description: Campaign deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaign_id}/send:
+    post:
+      tags:
+        - Campaigns
+      summary: Send campaign
+      description: Send a campaign immediately
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '200':
+          description: Campaign sent successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '400':
+          description: Cannot send campaign - invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaign_id}/pause:
+    post:
+      tags:
+        - Campaigns
+      summary: Pause campaign
+      description: Pause a running campaign
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '200':
+          description: Campaign paused successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '400':
+          description: Cannot pause campaign - invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaign_id}/resume:
+    post:
+      tags:
+        - Campaigns
+      summary: Resume campaign
+      description: Resume a paused campaign
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '200':
+          description: Campaign resumed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '400':
+          description: Cannot resume campaign - invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaign_id}/duplicate:
+    post:
+      tags:
+        - Campaigns
+      summary: Duplicate campaign
+      description: Create a copy of an existing campaign
+      parameters:
+        - name: campaign_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Campaign ID
+      responses:
+        '201':
+          description: Campaign duplicated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Campaign'
+                  message:
+                    type: string
+        '404':
+          description: Campaign not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /api/auth/login
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: User ID
+        username:
+          type: string
+          description: Username
+        email:
+          type: string
+          format: email
+          description: Email address
+        first_name:
+          type: string
+          description: First name
+        last_name:
+          type: string
+          description: Last name
+        company:
+          type: string
+          description: Company name
+        phone:
+          type: string
+          description: Phone number
+        is_active:
+          type: boolean
+          description: Account active status
+        is_verified:
+          type: boolean
+          description: Email verification status
+        is_admin:
+          type: boolean
+          description: Admin privileges
+        last_login:
+          type: string
+          format: date-time
+          description: Last login timestamp
+        created_at:
+          type: string
+          format: date-time
+          description: Account creation date
+
+    SMTPAccount:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: SMTP account ID
+        name:
+          type: string
+          description: Account name
+        email:
+          type: string
+          format: email
+          description: Email address
+        provider:
+          type: string
+          description: SMTP provider (gmail, outlook, custom, etc.)
+        smtp_server:
+          type: string
+          description: SMTP server address
+        smtp_port:
+          type: integer
+          description: SMTP port number
+        username:
+          type: string
+          description: SMTP username
+        use_tls:
+          type: boolean
+          description: Use TLS encryption
+        use_ssl:
+          type: boolean
+          description: Use SSL encryption
+        is_active:
+          type: boolean
+          description: Account active status
+        is_default:
+          type: boolean
+          description: Default account for sending
+        daily_limit:
+          type: integer
+          description: Daily email limit
+        hourly_limit:
+          type: integer
+          description: Hourly email limit
+        created_at:
+          type: string
+          format: date-time
+          description: Account creation date
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update date
+
+    SMTPProvider:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Provider name
+        description:
+          type: string
+          description: Provider description
+        setup_instructions:
+          type: string
+          description: Setup instructions
+        smtp_port:
+          type: integer
+          description: Default SMTP port
+        use_tls:
+          type: boolean
+          description: Use TLS by default
+        use_ssl:
+          type: boolean
+          description: Use SSL by default
+
+    SingleEmail:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Email ID
+        recipient_email:
+          type: string
+          format: email
+          description: Recipient email address
+        recipient_name:
+          type: string
+          description: Recipient name
+        subject:
+          type: string
+          description: Email subject
+        body:
+          type: string
+          description: Email body content
+        from_name:
+          type: string
+          description: Sender name
+        from_email:
+          type: string
+          format: email
+          description: Sender email
+        reply_to:
+          type: string
+          format: email
+          description: Reply-to email
+        status:
+          type: string
+          enum: [draft, sent, failed, pending]
+          description: Email status
+        priority:
+          type: string
+          enum: [low, normal, high]
+          description: Email priority
+        tracking_id:
+          type: string
+          description: Unique tracking ID
+        sent_at:
+          type: string
+          format: date-time
+          description: Sent timestamp
+        opened_at:
+          type: string
+          format: date-time
+          description: Opened timestamp
+        clicked_at:
+          type: string
+          format: date-time
+          description: Clicked timestamp
+        error_message:
+          type: string
+          description: Error message if failed
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp
+
+    EmailStats:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Total emails
+        sent:
+          type: integer
+          description: Sent emails
+        failed:
+          type: integer
+          description: Failed emails
+        pending:
+          type: integer
+          description: Pending emails
+        draft:
+          type: integer
+          description: Draft emails
+
+    RecipientList:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: List ID
+        name:
+          type: string
+          description: List name
+        description:
+          type: string
+          description: List description
+        total_recipients:
+          type: integer
+          description: Total number of recipients
+        active_recipients:
+          type: integer
+          description: Number of active recipients
+        created_at:
+          type: string
+          format: date-time
+          description: List creation date
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update date
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+          description: Current page number
+        per_page:
+          type: integer
+          description: Items per page
+        total:
+          type: integer
+          description: Total number of items
+        pages:
+          type: integer
+          description: Total number of pages
+        has_next:
+          type: boolean
+          description: Has next page
+        has_prev:
+          type: boolean
+          description: Has previous page
+
+    Error:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          description: Error type
+        message:
+          type: string
+          description: Error message
+        details:
+          type: object
+          description: Additional error details
+
+    Campaign:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Campaign ID
+        name:
+          type: string
+          description: Campaign name
+        subject:
+          type: string
+          description: Email subject
+        body:
+          type: string
+          description: Email body content
+        content:
+          type: string
+          description: HTML content
+        status:
+          type: string
+          enum: [draft, scheduled, sending, sent, paused, failed]
+          description: Campaign status
+        from_email:
+          type: string
+          format: email
+          description: Sender email address
+        from_name:
+          type: string
+          description: Sender name
+        reply_to:
+          type: string
+          format: email
+          description: Reply-to email address
+        recipient_list_id:
+          type: integer
+          description: Recipient list ID
+        smtp_account_id:
+          type: integer
+          description: SMTP account ID
+        scheduled_at:
+          type: string
+          format: date-time
+          description: Scheduled send time
+        sent_at:
+          type: string
+          format: date-time
+          description: Actual send time
+        created_at:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update timestamp
+        total_recipients:
+          type: integer
+          description: Total number of recipients
+        emails_sent:
+          type: integer
+          description: Number of emails sent
+        emails_failed:
+          type: integer
+          description: Number of failed emails
+        emails_opened:
+          type: integer
+          description: Number of opened emails
+        emails_clicked:
+          type: integer
+          description: Number of clicked emails
+        open_count:
+          type: integer
+          description: Open count
+        click_count:
+          type: integer
+          description: Click count
+        failed_count:
+          type: integer
+          description: Failed count
+        sent_count:
+          type: integer
+          description: Sent count
+        analytics:
+          $ref: '#/components/schemas/CampaignAnalytics'
+
+    CampaignAnalytics:
+      type: object
+      properties:
+        total_recipients:
+          type: integer
+          description: Total number of recipients
+        emails_sent:
+          type: integer
+          description: Number of emails sent
+        emails_failed:
+          type: integer
+          description: Number of failed emails
+        emails_opened:
+          type: integer
+          description: Number of opened emails
+        emails_clicked:
+          type: integer
+          description: Number of clicked emails
+        delivery_rate:
+          type: number
+          format: float
+          description: Delivery rate percentage
+        open_rate:
+          type: number
+          format: float
+          description: Open rate percentage
+        click_rate:
+          type: number
+          format: float
+          description: Click rate percentage
